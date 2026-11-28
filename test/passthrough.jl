@@ -71,6 +71,26 @@ end
     samecall(p -> optimize!(p, recommendoptimizer(p)),
              p -> SecondOrderOptimization.optimize!(p, recommendoptimizer(p)))
 
+    # optimize (the copy form) forwards to SecondOrderOptimization.optimize: the model is left unchanged and the
+    # returned copy holds the solution.
+    p = makeba()
+    startcost = cost(p)
+    copied, result = optimize(p, NLLSOptions(); reduction=:none)
+    @test cost(p) == startcost                            # the original is untouched
+    @test result.bestcost < result.startcost              # the copy was optimized
+    @test cost(copied) < startcost
+    @test isapprox(cost(copied), result.bestcost; atol=1e-20)   # both at the ~1e-28 convergence floor
+
+    # optimize(kernel, squarederrors[, maxiters]) is the NLLSsolver 5 adaptive-kernel fit; it forwards to
+    # optimizerobustifier (same result, probed through the public `robustify`).
+    Random.seed!(1)
+    squarederrors = vcat(randn(100) .^ 2, (randn(200) .* 10) .^ 2)
+    kernel = ContaminatedGaussian(0.5, 5.0, 0.6, static(1))
+    fitted = optimize(kernel, squarederrors)
+    @test fitted isa ContaminatedGaussian
+    @test robustify(fitted, 1.0) ≈ robustify(optimizerobustifier(kernel, squarederrors; maxiters=10), 1.0)
+    @test robustify(optimize(kernel, squarederrors, 3), 1.0) ≈ robustify(optimizerobustifier(kernel, squarederrors; maxiters=3), 1.0)
+
     # Giving unfixed both positionally and by keyword is an error
     @test_throws ArgumentError optimize!(makeba(), NLLSOptions(), 2; unfixed=3)
 end
