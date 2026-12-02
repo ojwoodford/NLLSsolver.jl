@@ -12,6 +12,6 @@ StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 [compat]
 NLLSModel = "0.1"
 OptimizationVariableInterface = "0.3"
-SecondOrderOptimization = "0.2"
+SecondOrderOptimization = "0.2, 0.3"
 StaticArrays = "1"
 julia = "1.10"
