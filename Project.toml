@@ -1,6 +1,6 @@
 name = "NLLSsolver"
 uuid = "50b5cf9e-bf7a-4e29-8981-4280cbba70cb"
-version = "6.0.0"
+version = "6.1.0"
 authors = ["Oliver Woodford"]
 
 [deps]
@@ -10,8 +10,8 @@ SecondOrderOptimization = "a3f5c71e-3b2d-4d9a-9e20-7f8e3c4b1a50"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [compat]
-NLLSModel = "0.1, 0.2"
+NLLSModel = "0.2"
 OptimizationVariableInterface = "0.3"
-SecondOrderOptimization = "0.2"
+SecondOrderOptimization = "0.3"
 StaticArrays = "1"
 julia = "1.10"
