@@ -16,8 +16,9 @@
 
 using NLLSsolver.IteratorInterface, Static, LinearAlgebra
 
-# The iterator's state between iterations: the step size, a multiple of the negative gradient.
-mutable struct GradientDescentData
+# The iterator's state between iterations: the step size, a multiple of the negative gradient. A value:
+# `iterate!!` returns the new one, as the built-in iterators' data does.
+struct GradientDescentData
     stepsize::Float64
 end
 
@@ -27,36 +28,37 @@ IteratorInterface.iteratorname(::StaticSymbol{:gradientdescent}) = "gradient des
 # One method, whatever the callback may change: this iterator holds no trial linearization.
 IteratorInterface.construct(::StaticSymbol{:gradientdescent}, ls, ::StaticBool) = GradientDescentData(1.0)
 
-# A reused workspace repeats a first run.
-IteratorInterface.reset!(gdd::GradientDescentData) = (gdd.stepsize = 1.0; nothing)
+# A reused workspace repeats a first run: reset!! returns the state construct returned.
+IteratorInterface.reset!!(gdd::GradientDescentData) = GradientDescentData(1.0)
 
-# `f` and `fdf!` are only passed on, so type parameters make Julia specialise on them (otherwise each call allocates).
-function IteratorInterface.iterate!(gdd::GradientDescentData, data, f::F, fdf!::FDF, options)::Float64 where {F, FDF}
+# `f` and `fdf!` are only passed on, so type parameters make Julia specialise on them (otherwise each call
+# allocates). The loop's state `data` is a value too: each `!!` function returns the new state first, and the
+# iterator carries on with it. Returns the iterator's data, the state, and the trial cost, in that order.
+function IteratorInterface.iterate!!(gdd::GradientDescentData, data, f::F, fdf!::FDF, options) where {F, FDF}
     gradient = getgradient(data)   # finite: the loop stops on a non-finite gradient before iterating
-    step = getstep(data)
-    step .= .-gradient .* gdd.stepsize
-    settrial!(data)
-    cost = trialcost!(data, f)
+    stepsize = gdd.stepsize
+    data = setstep!!(Base.Fix2(*, -stepsize), data, gradient)   # the step: gradient .* -stepsize
+    data = settrial!!(data)
+    data, cost = trialcost!!(data, f)
     inner_iters = 0
     while !(cost <= getbestcost(data))
         inner_iters += 1
-        if inner_iters > 100 || !(gdd.stepsize >= floatmin(Float64)) || !isfinite(gdd.stepsize)
-            return cost
+        if inner_iters > 100 || !(stepsize >= floatmin(Float64)) || !isfinite(stepsize)
+            return GradientDescentData(stepsize), data, cost
         end
         if isfinite(cost)
             # Minimiser of the quadratic through the cost and slope at 0 and the cost at the trial
             # step, as a fraction of the step, safeguarded to [0.1, 0.5]. The slope term is not
             # positive and the trial cost is above the best, so `costdiff` is negative, never zero.
-            slope = dot(step, gradient)
+            slope = dot(getstep(data), gradient)
             costdiff = getbestcost(data) + slope - cost
-            gdd.stepsize *= clamp(0.5 * slope / costdiff, 0.1, 0.5)
+            stepsize *= clamp(0.5 * slope / costdiff, 0.1, 0.5)
         else
-            gdd.stepsize *= 0.5
+            stepsize *= 0.5
         end
-        step .= .-gradient .* gdd.stepsize
-        settrial!(data)
-        cost = trialcost!(data, f)
+        data = setstep!!(Base.Fix2(*, -stepsize), data, gradient)
+        data = settrial!!(data)
+        data, cost = trialcost!!(data, f)
     end
-    gdd.stepsize *= 2.0
-    return cost
+    return GradientDescentData(2.0 * stepsize), data, cost
 end
