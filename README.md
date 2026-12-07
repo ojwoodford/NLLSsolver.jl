@@ -14,6 +14,8 @@
 
 Every call forwards to `NLLSModel.jl` and `SecondOrderOptimization.jl`; NLLSsolver holds no modelling or optimizer code of its own. It re-exports every name those packages export, so their new features — Schur elimination, `formulation = :jacobian`, `precision = Float32`, `recommendoptimizer`, user-defined iterators, and the rest — are reachable through NLLSsolver without it naming them. Code written against the NLLSsolver 5 API keeps working, except for the breaks listed below.
 
+NLLSsolver 6.1 requires `NLLSModel` 0.2 and `SecondOrderOptimization` 0.3 (6.0 used `NLLSModel` 0.1 and `SecondOrderOptimization` 0.2). The one change this brings to user code is the iterator interface, below: a user-defined iterator written for 6.0 must be rewritten in `!!` form.
+
 ## Translation guide
 
 | NLLSsolver 5 | NLLSModel + SecondOrderOptimization | Works in 6 |
@@ -28,7 +30,7 @@ Every call forwards to `NLLSModel.jl` and `SecondOrderOptimization.jl`; NLLSsolv
 | `NLLSOptions(maxfails = n)` | `maxstall = n` (and `stalltol`) | ✘ |
 | `NLLSOptions(numthreads = n)` | `optimize!(…; numthreads = n)` | ✘ |
 | `iterator = NLLSsolver.dogleg` | `iterator = :dogleg` | ✔ |
-| `iterator = :gradientdescent` | define it: see `examples/gradientdescent.jl` and SecondOrderOptimization's tutorial | ✘ |
+| `iterator = :gradientdescent` | define it (in `!!` form): see `examples/gradientdescent.jl` and [The Iterator Interface](https://ojwoodford.github.io/SecondOrderOptimization.jl/stable/iterator_interface/) | ✘ |
 | `optimize!(problem, options, unfixed, callback)` | `optimize!(model, options; unfixed, callback)` | ✔ |
 | callback signature `(cost, problem, data, iteratedata)` | `(cost, x_trial, data, iteratedata)`: the 2nd argument is the trial point, not the model, and `data` is `OptimizationInternal`, not `NLLSInternal` | ✘ |
 | `problem.varnext`, `problem.varbest` | gone; the trial point is `x_trial` | ✘ |
@@ -99,6 +101,7 @@ cost(model)   # ≈ 0, the same minimum
 - **`linearsolves`** counts every linear solve, including those of rejected steps.
 - **The callback signature changed (breaking).** SecondOrderOptimization calls `callback(cost, x_trial, data, iteratedata)`: the second argument is the **trial point** `x_trial`, not the `NLLSProblem`, and `data` is `OptimizationInternal`, not `NLLSInternal`. The *positional* `optimize!(problem, options, unfixed, callback)` form adapts a NLLSsolver 5 `(cost, problem, data, iteratedata)` callback by passing the model as the second argument, so callbacks that use only the `cost` argument — including `printoutcallback` and `storecostscallback` — keep working unchanged. A callback that reads the second argument or `data` must be updated: there is no `problem.varnext`/`varbest` (the trial is `x_trial`), and because the model holds the *last accepted* point (not the trial) at the callback when **every** variable is unfixed, a callback that recomputes `cost(problem)` is reliable only when a subset of variables is unfixed. A callback passed by keyword (`callback = …`) is the new signature and is not adapted.
 - **Adaptive-kernel cost** is now exactly `-2 log p`, so an adaptive kernel's costs shift and can be negative.
+- **User-defined iterators use the `!!` interface (6.1).** SecondOrderOptimization 0.3 put the iterator interface in `!!` form: the loop's state is an immutable value that each interface function returns rather than mutates (`reset!!`, `iterate!!`, `settrial!!`, `trialcost!!`, …), so one iterator runs on both the mutable (dynamic) and the value (static) linear system. A custom iterator must be written in this form — see [`examples/gradientdescent.jl`](examples/gradientdescent.jl) and SecondOrderOptimization's [The Iterator Interface](https://ojwoodford.github.io/SecondOrderOptimization.jl/stable/iterator_interface/) page and [tutorial](https://ojwoodford.github.io/SecondOrderOptimization.jl/stable/tutorials/custom_iterator/). This affects only code that defines its own iterator; models, options, `optimize!` and the built-in iterators are used exactly as before.
 
 ### Removed
 
